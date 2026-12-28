@@ -109,46 +109,35 @@ func connectResponse(s string) (*Frame, error) {
 		}
 		return nil, EBADFRM
 	}
-	f.Command = c[0]
+	f.Command = strings.TrimSuffix(c[0], "\r")
 	if f.Command != CONNECTED && f.Command != ERROR {
 		return f, EUNKFRM
 	}
 
-	switch c[1] {
-	case "\x00", "\n": // No headers, malformed bodies
-		f.Body = []uint8(c[1])
-		return f, EBADFRM
-	case "\n\x00": // No headers, no body is OK
-		return f, nil
-	default: // Otherwise continue
-	}
-
-	b := strings.SplitN(c[1], "\n\n", 2)
-	if len(b) == 1 { // No Headers, b[0] == body
-		w := []uint8(b[0])
-		f.Body = w[0 : len(w)-1]
-		if f.Command == CONNECTED && len(f.Body) > 0 {
-			return f, EBDYDATA
+	// STOMP 1.2 permits an optional CR before each LF. Stop at the
+	// first empty line so that an ERROR body stays byte-for-byte intact.
+	rest := c[1]
+	for {
+		i := strings.IndexByte(rest, '\n')
+		if i < 0 {
+			return f, EBADFRM
 		}
-		return f, nil
-	}
-
-	// Here:
-	// b[0] - the headers
-	// b[1] - the body
-
-	// Get f.Headers
-	for _, l := range strings.Split(b[0], "\n") {
-		p := strings.SplitN(l, ":", 2)
+		line := strings.TrimSuffix(rest[:i], "\r")
+		rest = rest[i+1:]
+		if line == "" {
+			break
+		}
+		p := strings.SplitN(line, ":", 2)
 		if len(p) < 2 {
 			f.Body = []uint8(p[0]) // Bad feedback
 			return f, EUNKHDR
 		}
 		f.Headers = append(f.Headers, p[0], p[1])
 	}
-	// get f.Body
-	w := []uint8(b[1])
-	f.Body = w[0 : len(w)-1]
+	if len(rest) == 0 {
+		return f, EBADFRM
+	}
+	f.Body = []byte(rest[:len(rest)-1])
 	if f.Command == CONNECTED && len(f.Body) > 0 {
 		return f, EBDYDATA
 	}

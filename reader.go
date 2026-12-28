@@ -188,8 +188,8 @@ func (c *Connection) readFrame() (f Frame, e error) {
 	if c.hbd != nil {
 		c.updateHBReads()
 	}
-	f.Command = s[0 : len(s)-1]
-	if s == "\n" {
+	f.Command = strings.TrimSuffix(s[:len(s)-1], "\r")
+	if f.Command == "" {
 		return f, e
 	}
 	// fmt.Println("DERCMD2", f.Command)
@@ -218,10 +218,10 @@ func (c *Connection) readFrame() (f Frame, e error) {
 		if c.hbd != nil {
 			c.updateHBReads()
 		}
-		if s == "\n" {
+		s = strings.TrimSuffix(s[:len(s)-1], "\r")
+		if s == "" {
 			break
 		}
-		s = s[0 : len(s)-1]
 		p := strings.SplitN(s, ":", 2)
 		if len(p) != 2 {
 			return f, EUNKHDR
